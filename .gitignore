@@ -1,0 +1,28 @@
+# Local secrets and environment settings
+.env
+.env.*
+!.env.example
+
+# Gradle and Kotlin build output
+.gradle/
+.kotlin/
+build/
+out/
+bin/
+work/
+
+# IDE and editor files
+.idea/
+.vscode/
+*.iml
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+
+# Logs and operating system files
+*.log
+.DS_Store
+Thumbs.db
