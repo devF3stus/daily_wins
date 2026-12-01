@@ -20,17 +20,24 @@ import io.ktor.server.auth.authenticate
 import io.ktor.server.auth.jwt.JWTPrincipal
 import io.ktor.server.auth.jwt.jwt
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.response.respondText
+import io.ktor.server.response.respond
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.Serializable
 import org.bson.Document
 import org.bson.types.ObjectId
 import org.slf4j.LoggerFactory
 
 private val logger = LoggerFactory.getLogger("dev.example.Application")
+
+@Serializable
+private data class ErrorResponse(val error: String)
 
 fun main() {
     val dotenv = dotenv { ignoreIfMissing = true }
@@ -56,6 +63,23 @@ fun main() {
     embeddedServer(Netty, host = "0.0.0.0", port = port) {
         install(ContentNegotiation) {
             json()
+        }
+
+        install(StatusPages) {
+            status(HttpStatusCode.NotFound) { call, status ->
+                call.respond(status, ErrorResponse("The requested resource was not found."))
+            }
+            status(HttpStatusCode.MethodNotAllowed) { call, status ->
+                call.respond(status, ErrorResponse("The request method is not allowed for this resource."))
+            }
+            exception<Throwable> { call, cause ->
+                if (cause is CancellationException) throw cause
+                logger.error("Unhandled server error", cause)
+                call.respond(
+                    HttpStatusCode.InternalServerError,
+                    ErrorResponse("An unexpected server error occurred."),
+                )
+            }
         }
 
         install(Authentication) {

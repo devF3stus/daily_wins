@@ -11,6 +11,8 @@ data class AuthSession(
     val email: String,
 )
 
+class AuthApiException(message: String) : Exception(message)
+
 object AuthApi {
     private const val BASE_URL = BuildConfig.BASE_URL
 
@@ -46,14 +48,23 @@ object AuthApi {
                 ?.bufferedReader(Charsets.UTF_8)
                 ?.use { it.readText() }
                 .orEmpty()
-            val response = if (responseText.isBlank()) JSONObject() else JSONObject(responseText)
-
             if (statusCode !in 200..299) {
-                throw IllegalStateException(response.optString("error", "Could not sign in. Please try again."))
+                val errorMessage = runCatching {
+                    JSONObject(responseText).optString("error").takeIf(String::isNotBlank)
+                }.getOrNull()
+                throw AuthApiException(
+                    errorMessage ?: "The server returned an invalid error response (HTTP $statusCode).",
+                )
+            }
+
+            val response = try {
+                if (responseText.isBlank()) JSONObject() else JSONObject(responseText)
+            } catch (_: Exception) {
+                throw AuthApiException("The server returned an invalid response.")
             }
 
             val token = response.optString("accessToken")
-            if (token.isBlank()) throw IllegalStateException("The server response did not include a sign-in token.")
+            if (token.isBlank()) throw AuthApiException("The server response did not include a sign-in token.")
             AuthSession(token, response.optString("email", ""))
         } finally {
             connection.disconnect()

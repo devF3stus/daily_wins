@@ -70,21 +70,22 @@ fun Route.authRoutes(
             val email = request.email.trim().lowercase()
             val displayName = request.displayName.trim()
             if (email.length > 254 || !emailPattern.matches(email)) {
-                call.respond(HttpStatusCode.BadRequest, AuthError("Enter a valid email address."))
+                call.respond(HttpStatusCode.BadRequest, AuthError("Please provide a valid email address."))
                 return@post
             }
-            if (request.password.length < 12 || request.password.length > 256) {
+            if (request.password.length < 12) {
                 call.respond(
                     HttpStatusCode.BadRequest,
-                    AuthError("Password must be between 12 and 256 characters."),
+                    AuthError("Password must be at least 12 characters long."),
                 )
                 return@post
             }
-            if (displayName.isBlank() || displayName.length > 80) {
-                call.respond(
-                    HttpStatusCode.BadRequest,
-                    AuthError("Display name must be between 1 and 80 characters."),
-                )
+            if (displayName.isBlank()) {
+                call.respond(HttpStatusCode.BadRequest, AuthError("Name cannot be empty."))
+                return@post
+            }
+            if (request.password.length > 256 || displayName.length > 80) {
+                call.respond(HttpStatusCode.BadRequest, AuthError("The provided account details are too long."))
                 return@post
             }
 
@@ -109,7 +110,10 @@ fun Route.authRoutes(
                 users.insertOne(user)
             } catch (exception: MongoWriteException) {
                 if (exception.error.code == 11000) {
-                    call.respond(HttpStatusCode.Conflict, AuthError("An account with that email already exists."))
+                    call.respond(
+                        HttpStatusCode.Conflict,
+                        AuthError("This account already exists, kindly sign in!"),
+                    )
                     return@post
                 }
                 throw exception
