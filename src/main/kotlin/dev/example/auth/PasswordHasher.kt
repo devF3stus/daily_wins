@@ -12,7 +12,7 @@ object PasswordHasher {
     private const val SALT_LENGTH_BYTES = 16
     private val random = SecureRandom()
 
-    fun hash(password: String): String {
+    fun hashPassword(password: String): String {
         val salt = ByteArray(SALT_LENGTH_BYTES).also(random::nextBytes)
         val hash = derive(password, salt, ITERATIONS)
         return listOf(
@@ -22,7 +22,7 @@ object PasswordHasher {
         ).joinToString(":")
     }
 
-    fun verify(password: String, storedHash: String): Boolean {
+    fun verifyPassword(password: String, storedHash: String): Boolean {
         val parts = storedHash.split(":")
         if (parts.size != 3) return false
 

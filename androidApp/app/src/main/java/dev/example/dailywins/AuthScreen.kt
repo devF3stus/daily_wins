@@ -136,8 +136,12 @@ fun AuthScreen(onAuthenticated: (AuthSession) -> Unit) {
                                 AuthApi.signIn(email.trim(), password)
                             }
                             onAuthenticated(session)
+                        } catch (exception: AuthApiException) {
+                            errorMessage = exception.message
+                                ?: "Could not complete the authentication request."
                         } catch (exception: Exception) {
                             errorMessage = exception.message
+                                ?.takeIf(String::isNotBlank)
                                 ?: "Could not reach the server. Check that the backend is running."
                         } finally {
                             isLoading = false

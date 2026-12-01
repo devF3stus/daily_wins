@@ -53,7 +53,11 @@ object AuthApi {
                     JSONObject(responseText).optString("error").takeIf(String::isNotBlank)
                 }.getOrNull()
                 throw AuthApiException(
-                    errorMessage ?: "The server returned an invalid error response (HTTP $statusCode).",
+                    errorMessage ?: if (path == "login" && statusCode == HttpURLConnection.HTTP_UNAUTHORIZED) {
+                        "Invalid email or password"
+                    } else {
+                        "The server returned an invalid error response (HTTP $statusCode)."
+                    },
                 )
             }
 

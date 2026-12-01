@@ -91,8 +91,19 @@ fun Route.authRoutes(
 
             users.createIndex(Indexes.ascending("email"), IndexOptions().unique(true))
 
+            println("Registration attempt for: $email")
+            val existingUser = users.find(eq("email", email)).firstOrNull()
+            println("User found: ${existingUser != null}")
+            if (existingUser != null) {
+                call.respond(
+                    HttpStatusCode.Conflict,
+                    AuthError("This account already exists, kindly sign in!"),
+                )
+                return@post
+            }
+
             val passwordHash = withContext(Dispatchers.Default) {
-                PasswordHasher.hash(request.password)
+                PasswordHasher.hashPassword(request.password)
             }
             val userId = ObjectId()
             val now = Date()
@@ -141,18 +152,20 @@ fun Route.authRoutes(
             }
 
             val email = request.email.trim().lowercase()
+            println("Login attempt for: $email")
             val user = users.find(eq("email", email)).firstOrNull()
+            println("User found: ${user != null}")
             val storedHash = user?.getString("passwordHash")
             val passwordMatches = if (storedHash == null) {
                 false
             } else {
                 withContext(Dispatchers.Default) {
-                    PasswordHasher.verify(request.password, storedHash)
+                    PasswordHasher.verifyPassword(request.password, storedHash)
                 }
             }
 
             if (user == null || !passwordMatches) {
-                call.respond(HttpStatusCode.Unauthorized, AuthError("Email or password is incorrect."))
+                call.respond(HttpStatusCode.Unauthorized, AuthError("Invalid email or password"))
                 return@post
             }
 
