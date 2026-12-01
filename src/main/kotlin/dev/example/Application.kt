@@ -74,10 +74,11 @@ fun main() {
             }
             exception<Throwable> { call, cause ->
                 if (cause is CancellationException) throw cause
+                cause.printStackTrace()
                 logger.error("Unhandled server error", cause)
                 call.respond(
                     HttpStatusCode.InternalServerError,
-                    ErrorResponse("An unexpected server error occurred."),
+                    ErrorResponse(cause.localizedMessage ?: "Unknown error"),
                 )
             }
         }

@@ -16,6 +16,7 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -60,123 +61,137 @@ fun Route.authRoutes(
 ) {
     route("/auth") {
         post("/register") {
-            val request = try {
-                call.receive<RegisterRequest>()
-            } catch (_: Exception) {
-                call.respond(HttpStatusCode.BadRequest, AuthError("Send valid JSON account details."))
-                return@post
-            }
-
-            val email = request.email.trim().lowercase()
-            val displayName = request.displayName.trim()
-            if (email.length > 254 || !emailPattern.matches(email)) {
-                call.respond(HttpStatusCode.BadRequest, AuthError("Please provide a valid email address."))
-                return@post
-            }
-            if (request.password.length < 12) {
-                call.respond(
-                    HttpStatusCode.BadRequest,
-                    AuthError("Password must be at least 12 characters long."),
-                )
-                return@post
-            }
-            if (displayName.isBlank()) {
-                call.respond(HttpStatusCode.BadRequest, AuthError("Name cannot be empty."))
-                return@post
-            }
-            if (request.password.length > 256 || displayName.length > 80) {
-                call.respond(HttpStatusCode.BadRequest, AuthError("The provided account details are too long."))
-                return@post
-            }
-
-            users.createIndex(Indexes.ascending("email"), IndexOptions().unique(true))
-
-            println("Registration attempt for: $email")
-            val existingUser = users.find(eq("email", email)).firstOrNull()
-            println("User found: ${existingUser != null}")
-            if (existingUser != null) {
-                call.respond(
-                    HttpStatusCode.Conflict,
-                    AuthError("This account already exists, kindly sign in!"),
-                )
-                return@post
-            }
-
-            val passwordHash = withContext(Dispatchers.Default) {
-                PasswordHasher.hashPassword(request.password)
-            }
-            val userId = ObjectId()
-            val now = Date()
-            val user = Document("_id", userId)
-                .append("email", email)
-                .append("passwordHash", passwordHash)
-                .append("displayName", displayName)
-                .append("vision", "")
-                .append("mission", "")
-                .append("encouragementStyle", "CHEERFUL")
-                .append("timeZone", "Africa/Nairobi")
-                .append("createdAt", now)
-
             try {
-                users.insertOne(user)
-            } catch (exception: MongoWriteException) {
-                if (exception.error.code == 11000) {
+                val request = try {
+                    call.receive<RegisterRequest>()
+                } catch (_: Exception) {
+                    call.respond(HttpStatusCode.BadRequest, AuthError("Send valid JSON account details."))
+                    return@post
+                }
+
+                val email = request.email.trim().lowercase()
+                val displayName = request.displayName.trim()
+                if (email.length > 254 || !emailPattern.matches(email)) {
+                    call.respond(HttpStatusCode.BadRequest, AuthError("Please provide a valid email address."))
+                    return@post
+                }
+                if (request.password.length < 12) {
+                    call.respond(
+                        HttpStatusCode.BadRequest,
+                        AuthError("Password must be at least 12 characters long."),
+                    )
+                    return@post
+                }
+                if (displayName.isBlank()) {
+                    call.respond(HttpStatusCode.BadRequest, AuthError("Name cannot be empty."))
+                    return@post
+                }
+                if (request.password.length > 256 || displayName.length > 80) {
+                    call.respond(HttpStatusCode.BadRequest, AuthError("The provided account details are too long."))
+                    return@post
+                }
+
+                users.createIndex(Indexes.ascending("email"), IndexOptions().unique(true))
+
+                println("Registration attempt for: $email")
+                val existingUser = users.find(eq("email", email)).firstOrNull()
+                println("User found: ${existingUser != null}")
+                if (existingUser != null) {
                     call.respond(
                         HttpStatusCode.Conflict,
                         AuthError("This account already exists, kindly sign in!"),
                     )
                     return@post
                 }
-                throw exception
+
+                val passwordHash = withContext(Dispatchers.Default) {
+                    PasswordHasher.hashPassword(request.password)
+                }
+                val userId = ObjectId()
+                val now = Date()
+                val user = Document("_id", userId)
+                    .append("email", email)
+                    .append("passwordHash", passwordHash)
+                    .append("displayName", displayName)
+                    .append("vision", "")
+                    .append("mission", "")
+                    .append("encouragementStyle", "CHEERFUL")
+                    .append("timeZone", "Africa/Nairobi")
+                    .append("createdAt", now)
+
+                try {
+                    users.insertOne(user)
+                } catch (exception: MongoWriteException) {
+                    if (exception.error.code == 11000) {
+                        call.respond(
+                            HttpStatusCode.Conflict,
+                            AuthError("This account already exists, kindly sign in!"),
+                        )
+                        return@post
+                    }
+                    throw exception
+                }
+
+                // Give the first registered user ownership of tasks created before sign-in was added.
+                tasks.updateMany(eq("userId", null), set("userId", userId.toHexString()))
+
+                call.respond(
+                    HttpStatusCode.Created,
+                    AuthResponse(
+                        accessToken = createAccessToken(userId, jwtSecret),
+                        userId = userId.toHexString(),
+                        email = email,
+                    ),
+                )
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                println("AUTH ERROR: ${e.message}")
+                e.printStackTrace()
+                call.respond(HttpStatusCode.InternalServerError, AuthError(e.message ?: "Unknown"))
             }
-
-            // Give the first registered user ownership of tasks created before sign-in was added.
-            tasks.updateMany(eq("userId", null), set("userId", userId.toHexString()))
-
-            call.respond(
-                HttpStatusCode.Created,
-                AuthResponse(
-                    accessToken = createAccessToken(userId, jwtSecret),
-                    userId = userId.toHexString(),
-                    email = email,
-                ),
-            )
         }
 
         post("/login") {
-            val request = try {
-                call.receive<LoginRequest>()
-            } catch (_: Exception) {
-                call.respond(HttpStatusCode.BadRequest, AuthError("Send valid JSON login details."))
-                return@post
-            }
-
-            val email = request.email.trim().lowercase()
-            println("Login attempt for: $email")
-            val user = users.find(eq("email", email)).firstOrNull()
-            println("User found: ${user != null}")
-            val storedHash = user?.getString("passwordHash")
-            val passwordMatches = if (storedHash == null) {
-                false
-            } else {
-                withContext(Dispatchers.Default) {
-                    PasswordHasher.verifyPassword(request.password, storedHash)
+            try {
+                val request = try {
+                    call.receive<LoginRequest>()
+                } catch (_: Exception) {
+                    call.respond(HttpStatusCode.BadRequest, AuthError("Send valid JSON login details."))
+                    return@post
                 }
-            }
 
-            if (user == null || !passwordMatches) {
-                call.respond(HttpStatusCode.Unauthorized, AuthError("Invalid email or password"))
-                return@post
-            }
+                val email = request.email.trim().lowercase()
+                println("Login attempt for: $email")
+                val user = users.find(eq("email", email)).firstOrNull()
+                println("User found: ${user != null}")
+                val storedHash = user?.getString("passwordHash")
+                val passwordMatches = if (storedHash == null) {
+                    false
+                } else {
+                    withContext(Dispatchers.Default) {
+                        PasswordHasher.verifyPassword(request.password, storedHash)
+                    }
+                }
 
-            val userId = user.getObjectId("_id")
-            call.respond(
-                AuthResponse(
-                    accessToken = createAccessToken(userId, jwtSecret),
-                    userId = userId.toHexString(),
-                    email = email,
-                ),
-            )
+                if (user == null || !passwordMatches) {
+                    call.respond(HttpStatusCode.Unauthorized, AuthError("Invalid email or password"))
+                    return@post
+                }
+
+                val userId = user.getObjectId("_id")
+                call.respond(
+                    AuthResponse(
+                        accessToken = createAccessToken(userId, jwtSecret),
+                        userId = userId.toHexString(),
+                        email = email,
+                    ),
+                )
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                println("AUTH ERROR: ${e.message}")
+                e.printStackTrace()
+                call.respond(HttpStatusCode.InternalServerError, AuthError(e.message ?: "Unknown"))
+            }
         }
     }
 }
