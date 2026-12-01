@@ -17,7 +17,7 @@ data class TaskItem(
 )
 
 object TaskApi {
-    private const val BASE_URL = "http://127.0.0.1:8080"
+    private const val BASE_URL = BuildConfig.BASE_URL
 
     suspend fun listTasks(token: String, view: String): List<TaskItem> = withContext(Dispatchers.IO) {
         val connection = open("/tasks?view=$view", token, "GET")

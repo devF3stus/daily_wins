@@ -12,8 +12,7 @@ data class AuthSession(
 )
 
 object AuthApi {
-    // USB port forwarding maps this phone-local address to the computer's port 8080.
-    private const val BASE_URL = "http://127.0.0.1:8080"
+    private const val BASE_URL = BuildConfig.BASE_URL
 
     suspend fun signIn(email: String, password: String): AuthSession =
         send("login", JSONObject().put("email", email).put("password", password))

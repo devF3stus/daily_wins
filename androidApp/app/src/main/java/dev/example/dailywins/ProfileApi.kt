@@ -16,7 +16,7 @@ data class UserProfile(
 )
 
 object ProfileApi {
-    private const val BASE_URL = "http://127.0.0.1:8080"
+    private const val BASE_URL = BuildConfig.BASE_URL
 
     suspend fun getProfile(token: String): UserProfile = withContext(Dispatchers.IO) {
         request(token, "GET")

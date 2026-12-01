@@ -1,0 +1,30 @@
+# Android project is not part of this backend image.
+androidApp/
+
+# Repository and IDE metadata.
+.git/
+.idea/
+.vscode/
+*.iml
+
+# Local Gradle/Kotlin outputs and caches.
+.gradle/
+.kotlin/
+build/
+out/
+bin/
+work/
+
+# Secrets and local environment files. Keep example templates out of the image too.
+.env
+.env.*
+!.env.example
+
+# Machine-specific and transient files.
+local.properties
+*.log
+*.tmp
+*.swp
+*~
+Thumbs.db
+.DS_Store

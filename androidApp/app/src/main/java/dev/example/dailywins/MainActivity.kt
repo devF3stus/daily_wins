@@ -75,17 +75,12 @@ private enum class AppTab(val label: String, val icon: ImageVector) {
 @Composable
 private fun DailyWinsApp() {
     val context = LocalContext.current
-    val preferences = remember {
-        context.getSharedPreferences("daily_wins_session", android.content.Context.MODE_PRIVATE)
-    }
-    var accessToken by remember { mutableStateOf(preferences.getString("accessToken", null)) }
+    val tokenStore = remember(context) { TokenStore(context.applicationContext) }
+    var accessToken by remember { mutableStateOf(tokenStore.getToken()) }
 
     if (accessToken == null) {
         AuthScreen { session ->
-            preferences.edit()
-                .putString("accessToken", session.accessToken)
-                .putString("email", session.email)
-                .apply()
+            tokenStore.saveToken(session.accessToken)
             accessToken = session.accessToken
         }
         return
@@ -121,7 +116,7 @@ private fun DailyWinsApp() {
                 AppTab.PROFILE -> ProfileScreen(
                     accessToken = signedInToken,
                     onSignOut = {
-                        preferences.edit().clear().apply()
+                        tokenStore.clear()
                         accessToken = null
                     },
                 )

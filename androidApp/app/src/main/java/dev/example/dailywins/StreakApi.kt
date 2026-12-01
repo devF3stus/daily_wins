@@ -15,7 +15,7 @@ data class StreakSummary(
 )
 
 object StreakApi {
-    private const val BASE_URL = "http://127.0.0.1:8080"
+    private const val BASE_URL = BuildConfig.BASE_URL
 
     suspend fun getStreak(token: String): StreakSummary = withContext(Dispatchers.IO) {
         val connection = (URL("$BASE_URL/streak").openConnection() as HttpURLConnection).apply {
