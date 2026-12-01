@@ -22,12 +22,14 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import org.bson.Document
 import org.bson.types.ObjectId
+import org.slf4j.LoggerFactory
 import java.util.Date
 
 private const val JWT_ISSUER = "daily-wins-api"
 private const val JWT_AUDIENCE = "daily-wins-client"
 private const val ACCESS_TOKEN_LIFETIME_SECONDS = 60 * 60L
 private val emailPattern = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
+private val logger = LoggerFactory.getLogger("dev.example.auth.AuthRoutes")
 
 @Serializable
 private data class RegisterRequest(
@@ -93,9 +95,7 @@ fun Route.authRoutes(
 
                 users.createIndex(Indexes.ascending("email"), IndexOptions().unique(true))
 
-                println("Registration attempt for: $email")
                 val existingUser = users.find(eq("email", email)).firstOrNull()
-                println("User found: ${existingUser != null}")
                 if (existingUser != null) {
                     call.respond(
                         HttpStatusCode.Conflict,
@@ -145,9 +145,11 @@ fun Route.authRoutes(
                 )
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                println("AUTH ERROR: ${e.message}")
-                e.printStackTrace()
-                call.respond(HttpStatusCode.InternalServerError, AuthError(e.message ?: "Unknown"))
+                logger.error("Registration failed", e)
+                call.respond(
+                    HttpStatusCode.InternalServerError,
+                    AuthError("An unexpected server error occurred."),
+                )
             }
         }
 
@@ -161,9 +163,7 @@ fun Route.authRoutes(
                 }
 
                 val email = request.email.trim().lowercase()
-                println("Login attempt for: $email")
                 val user = users.find(eq("email", email)).firstOrNull()
-                println("User found: ${user != null}")
                 val storedHash = user?.getString("passwordHash")
                 val passwordMatches = if (storedHash == null) {
                     false
@@ -188,9 +188,11 @@ fun Route.authRoutes(
                 )
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                println("AUTH ERROR: ${e.message}")
-                e.printStackTrace()
-                call.respond(HttpStatusCode.InternalServerError, AuthError(e.message ?: "Unknown"))
+                logger.error("Login failed", e)
+                call.respond(
+                    HttpStatusCode.InternalServerError,
+                    AuthError("An unexpected server error occurred."),
+                )
             }
         }
     }
